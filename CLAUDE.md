@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-"Gym RL" (repo name `showup`) — a gym habit tracker built on reinforcement-learning
+"Gym RL" (repo name `showapp`) — a gym habit tracker built on reinforcement-learning
 principles: shaping (points for showing up), a variable-ratio reward schedule (weighted
 mystery-reward spin after each visit), streaks, and ADHD-friendly novelty missions plus
 an interval timer. All state is stored client-side in `localStorage` (key
@@ -58,6 +58,6 @@ is explicitly requested.
 ## Deployment
 
 GitHub Actions (`.github/workflows/deploy.yml`) builds and deploys to GitHub Pages on
-every push to `main`. `vite.config.js` sets `base: "/showup/"` to match the GitHub Pages
-project-site path (`https://<username>.github.io/showup/`) — this must be kept in sync
+every push to `main`. `vite.config.js` sets `base: "/showapp/"` to match the GitHub Pages
+project-site path (`https://<username>.github.io/showapp/`) — this must be kept in sync
 with the actual repo name.
