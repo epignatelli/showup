@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Flame, Trophy, Dumbbell, Sparkles, Timer as TimerIcon, ListChecks,
-  Plus, X, Check, RotateCcw, Play, Pause, Gift,
+  Plus, X, Check, RotateCcw, Play, Pause, Gift, Shield,
 } from "lucide-react";
 
 const STORAGE_KEY = "gym-rl-state-v1";
@@ -14,13 +14,32 @@ const TIER_META = {
 
 const DEFAULT_REWARDS = [
   { id: "r1", label: "2 min guilt-free phone scroll", tier: "small" },
-  { id: "r2", label: "Put on your favorite hype song", tier: "small" },
-  { id: "r3", label: "Send someone a 👍", tier: "small" },
-  { id: "r4", label: "That coffee or tea you like", tier: "medium" },
-  { id: "r5", label: "20 minutes of your show", tier: "medium" },
-  { id: "r6", label: "Buy the good snack", tier: "medium" },
-  { id: "r7", label: "New playlist or a small gear treat", tier: "large" },
-  { id: "r8", label: "Plan a fun outing this weekend", tier: "large" },
+  { id: "r2", label: "Watch one bushcraft or AoE2 clip", tier: "small" },
+  { id: "r3", label: "Hype song + victory dance", tier: "small" },
+  { id: "r4", label: "Send a friend a voice note bragging about it", tier: "small" },
+  { id: "r5", label: "Pick tonight's YouTube video", tier: "small" },
+  { id: "r6", label: "5 minutes, feet up, no phone", tier: "small" },
+  { id: "r19", label: "20 minutes digging for new tracks", tier: "small" },
+  { id: "r20", label: "Quick freestyle mix, just for you", tier: "small" },
+  { id: "r7", label: "30 min of an AoE2 ranked match or pro replay", tier: "medium" },
+  { id: "r8", label: "A full bushcraft episode, no guilt", tier: "medium" },
+  { id: "r9", label: "Skip one chore guilt-free", tier: "medium" },
+  { id: "r10", label: "Long, unhurried shower", tier: "medium" },
+  { id: "r11", label: "Try that new recipe you've been curious about", tier: "medium" },
+  { id: "r12", label: "Proper moka pot espresso, no rushing it", tier: "medium" },
+  { id: "r21", label: "An hour at the pottery wheel", tier: "medium" },
+  { id: "r22", label: "New clay, glaze, or a mixing tool", tier: "medium" },
+  { id: "r26", label: "Drill one new DJ transition, zero pressure", tier: "medium" },
+  { id: "r27", label: "One custom AoE2 game, try that build order", tier: "medium" },
+  { id: "r13", label: "New volleyball gear (knee pads, shoes, ball)", tier: "large" },
+  { id: "r14", label: "Splurge on that kitchen gadget you've wanted", tier: "large" },
+  { id: "r15", label: "New AoE2 DLC or a game on your wishlist", tier: "large" },
+  { id: "r16", label: "Plan a bushcraft or outdoor day trip", tier: "large" },
+  { id: "r17", label: "New trainers or a workout kit upgrade", tier: "large" },
+  { id: "r18", label: "A proper night out — cinema, event, something fun", tier: "large" },
+  { id: "r23", label: "Ticket to a rave or club night", tier: "large" },
+  { id: "r24", label: "New DJ gear or vinyl splurge", tier: "large" },
+  { id: "r25", label: "A pottery class or studio session", tier: "large" },
 ];
 
 const DEFAULT_MISSIONS = [
@@ -32,6 +51,12 @@ const DEFAULT_MISSIONS = [
   "Try beating your rest timer by 5 seconds, once",
   "Nod or say hi to one stranger at the gym",
   "Do your warm-up somewhere different than usual",
+  "Count your reps in Italian",
+  "Between sets, queue your next 3 tracks like you're building a transition",
+  "Notice one new texture or sound nearby — read the room like you'd read clay",
+  "Ride one rest break like the anticipation before a drop",
+  "Mentally sketch your next AoE2 opening between sets",
+  "Reset your stance fully between reps, like stepping up to serve",
 ];
 
 const DEFAULT_STATE = {
@@ -44,6 +69,7 @@ const DEFAULT_STATE = {
   missionPool: DEFAULT_MISSIONS,
   todayMissions: { date: null, missions: [], completed: [] },
   timerSettings: { work: 40, rest: 20, rounds: 8 },
+  streakShield: { available: true, weekStart: null },
 };
 
 function loadState() {
@@ -72,6 +98,12 @@ function daysBetween(d1, d2) {
   const b = new Date(d2 + "T00:00:00");
   return Math.round((b - a) / 86400000);
 }
+function mondayOf(dateStr) {
+  const d = new Date(dateStr + "T00:00:00");
+  const day = d.getDay();
+  d.setDate(d.getDate() - (day === 0 ? 6 : day - 1));
+  return d.toLocaleDateString("en-CA");
+}
 function pickWeighted(pool) {
   const total = pool.reduce((s, r) => s + TIER_META[r.tier].weight, 0);
   let r = Math.random() * total;
@@ -83,6 +115,7 @@ function pickWeighted(pool) {
   return pool[pool.length - 1];
 }
 function stageFor(streak) {
+  if (streak >= 66) return { name: "Automatic" };
   if (streak >= 21) return { name: "Locked In" };
   if (streak >= 7) return { name: "Building Momentum" };
   return { name: "Showing Up" };
@@ -111,6 +144,7 @@ export default function App() {
   const [spinLabel, setSpinLabel] = useState("");
   const [lastReward, setLastReward] = useState(null);
   const [justEarned, setJustEarned] = useState(null);
+  const [shieldUsed, setShieldUsed] = useState(false);
   const spinIntervalRef = useRef(null);
   const spinTimeoutRef = useRef(null);
 
@@ -189,7 +223,23 @@ export default function App() {
       setLastReward(reward);
       updateState((prev) => {
         const diff = daysBetween(prev.lastVisitDate, today);
-        const newStreak = prev.lastVisitDate && diff === 1 ? prev.streak + 1 : 1;
+        const thisWeek = mondayOf(today);
+        const shield = prev.streakShield.weekStart === thisWeek
+          ? prev.streakShield
+          : { available: true, weekStart: thisWeek };
+
+        let newStreak;
+        let usedShield = false;
+        if (prev.lastVisitDate && diff === 1) {
+          newStreak = prev.streak + 1;
+        } else if (prev.lastVisitDate && diff === 2 && shield.available) {
+          newStreak = prev.streak + 1;
+          usedShield = true;
+        } else {
+          newStreak = 1;
+        }
+        setShieldUsed(usedShield);
+
         const earned = basePoints + missionBonus + TIER_META[reward.tier].points;
         setJustEarned(earned);
         const visit = {
@@ -205,6 +255,7 @@ export default function App() {
           streak: newStreak,
           lastVisitDate: today,
           visits: [visit, ...prev.visits].slice(0, 60),
+          streakShield: { available: shield.available && !usedShield, weekStart: thisWeek },
         };
       });
     });
@@ -234,19 +285,21 @@ export default function App() {
     updateState(() => ({ ...DEFAULT_STATE, todayMissions: { date: null, missions: [], completed: [] } }));
     setLastReward(null);
     setJustEarned(null);
+    setShieldUsed(false);
   }
 
   return (
     <div style={styles.wrap}>
       <GlobalStyle />
       <div style={styles.container}>
-        <Header streak={state.streak} stage={stage} totalPoints={state.totalPoints} totalVisits={state.totalVisits} />
+        <Header streak={state.streak} stage={stage} totalPoints={state.totalPoints} totalVisits={state.totalVisits} shieldAvailable={state.streakShield.available} />
         <TabNav tab={tab} setTab={setTab} />
 
         {tab === "dashboard" && (
           <Dashboard
             state={state}
             alreadyLoggedToday={alreadyLoggedToday}
+            shieldUsed={shieldUsed}
             toggleMission={toggleMission}
             logVisit={logVisit}
             spinning={spinning}
@@ -316,7 +369,7 @@ const styles = {
   container: { maxWidth: 480, margin: "0 auto" },
 };
 
-function Header({ streak, stage, totalPoints, totalVisits }) {
+function Header({ streak, stage, totalPoints, totalVisits, shieldAvailable }) {
   return (
     <div style={{ background: "var(--net-black)", border: "1px solid var(--line)", borderRadius: 16, padding: "18px 18px 14px", marginBottom: 14 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -324,6 +377,9 @@ function Header({ streak, stage, totalPoints, totalVisits }) {
           <Flame className="grl-flame" size={26} color="var(--amber)" fill="var(--amber)" />
           <span className="grl-scoreboard" style={{ fontSize: 42, lineHeight: 1, color: "var(--chalk)" }}>{streak}</span>
           <span style={{ fontSize: 13, color: "var(--chalk-dim)", marginTop: 6 }}>day streak</span>
+          <span title={shieldAvailable ? "Streak shield ready — one missed day this week won't break your streak" : "Streak shield used this week"} style={{ display: "flex", alignItems: "center", marginTop: 6, marginLeft: 2 }}>
+            <Shield size={14} color={shieldAvailable ? "var(--teal)" : "var(--line)"} fill={shieldAvailable ? "rgba(63,167,150,0.25)" : "none"} />
+          </span>
         </div>
         <div style={{ textAlign: "right" }}>
           <div className="grl-scoreboard" style={{ fontSize: 24, color: "var(--amber)" }}>{totalPoints}</div>
@@ -375,7 +431,7 @@ function TabNav({ tab, setTab }) {
   );
 }
 
-function Dashboard({ state, alreadyLoggedToday, toggleMission, logVisit, spinning, spinLabel, lastReward, justEarned }) {
+function Dashboard({ state, alreadyLoggedToday, toggleMission, logVisit, spinning, spinLabel, lastReward, justEarned, shieldUsed }) {
   const days = last14(state.visits);
   const recent = state.visits.slice(0, 5);
 
@@ -449,6 +505,11 @@ function Dashboard({ state, alreadyLoggedToday, toggleMission, logVisit, spinnin
                 </div>
                 <div className="grl-mono" style={{ ...reelStyle, borderColor: TIER_META[lastReward.tier].color }}>{lastReward.label}</div>
                 <div style={{ fontSize: 12, color: "var(--chalk-dim)", marginTop: 8 }}>+{justEarned} points earned · streak updated</div>
+                {shieldUsed && (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 5, fontSize: 11.5, color: "var(--teal)", marginTop: 8 }}>
+                    <Shield size={13} /> Streak shield used — missed a day, streak's still safe
+                  </div>
+                )}
               </div>
             )}
           </>
